@@ -1,0 +1,43 @@
+name: Dependabot Validation
+
+on:
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Audit and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # npm ci exige package-lock.json; sem lockfile, npm install gera um no runner
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Security audit gate
+        run: npm audit --audit-level=low
+
+      # Pula o script placeholder padrao do npm init ("Error: no test specified")
+      - name: Run tests (when real tests exist)
+        run: |
+          TEST_SCRIPT=$(node -p "require('./package.json').scripts?.test || ''")
+          if [ -z "$TEST_SCRIPT" ] || echo "$TEST_SCRIPT" | grep -q "no test specified"; then
+            echo "No real test script yet, skipping."
+          else
+            npm test
+          fi
